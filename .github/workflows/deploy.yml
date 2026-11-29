@@ -3,9 +3,18 @@ name: Deploy Coalescer Atelier
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -24,11 +33,27 @@ jobs:
         run: npm ci
 
       - name: Build website
-        run: npm run build
+        run: npm run build -- --output-path=dist/site
 
-      - name: Save website
-        uses: actions/upload-artifact@v4
+      - name: Configure routes
+        run: |
+          test -f dist/site/browser/index.html
+          cp dist/site/browser/index.html dist/site/browser/404.html
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: website
-          path: dist/
-          if-no-files-found: error
+          path: dist/site/browser
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
